@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CIDADE VIVA – SIMULADOR</title>
+
+<style>
+body{margin:0;font-family:Arial;background:#000;color:#fff}
+#game{max-width:900px;margin:auto;padding:15px}
+h1{text-align:center;color:#00ffcc}
+.credit{text-align:center;color:#aaa;margin-bottom:10px}
+.panel{background:#111;padding:15px;border-radius:12px;margin-bottom:15px}
+button,input,select{
+ width:100%;padding:8px;margin-top:8px;border:none;border-radius:8px;font-size:14px
+}
+button{background:#00ffcc;color:#000;cursor:pointer}
+button.correct{background:#00cc66}
+button.wrong{background:#cc3333;color:#fff}
+.hidden{display:none}
+
+#progress{text-align:center;margin-bottom:10px;color:#00ffcc;font-weight:bold}
+
+/* BOTÕES REDONDOS MENORES */
+.circleBtn{
+position:fixed;
+width:45px;
+height:45px;
+border-radius:50%;
+display:flex;
+align-items:center;
+justify-content:center;
+font-size:18px;
+background:#00ffcc;
+color:#000;
+box-shadow:0 0 10px #00ffcc;
+cursor:pointer;
+z-index:1000;
+transition:0.3s;
+}
+.circleBtn:hover{transform:scale(1.1);}
+
+#admBtn{ top:20px; right:20px; }
+#profileBtn{ top:20px; left:20px; }
+
+#admPanel{
+position:fixed;
+top:80px;
+right:20px;
+width:320px;
+z-index:999;
+}
+
+#profilePanel{
+position:fixed;
+top:80px;
+left:20px;
+width:260px;
+z-index:999;
+}
+
+#ranking li{
+background:#000;
+margin:5px 0;
+padding:6px;
+border-radius:6px
+}
+</style>
+</head>
+<body>
+
+<div id="profileBtn" class="circleBtn">👤</div>
+<div id="admBtn" class="circleBtn">⚙</div>
+
+<!-- PERFIL -->
+<div id="profilePanel" class="panel hidden">
+<h3>Perfil do Jogador</h3>
+<p><b>Nome:</b> <span id="profileName"></span></p>
+<p><b>Pontos:</b> <span id="profileScore"></span></p>
+<p><b>Progresso:</b> <span id="profileProgress"></span></p>
+<p><b>Acertos:</b> <span id="profileHits"></span></p>
+<button onclick="resetMyProgress()">Resetar Meu Progresso</button>
+<button onclick="closeProfile()">Fechar</button>
+</div>
+
+<!-- ADM -->
+<div id="admPanel" class="panel hidden">
+<h3>Painel ADM</h3>
+
+<input id="admPass" type="password" placeholder="Senha ADM">
+<button onclick="loginADM()">Entrar</button>
+
+<div id="admArea" class="hidden">
+
+<h4>👥 Jogadores</h4>
+<select id="admPlayerSelect"></select>
+<input id="admPoints" type="number" placeholder="Adicionar pontos">
+<button onclick="addPoints()">Adicionar Pontos</button>
+<button onclick="resetPlayerPoints()">Zerar Pontos</button>
+
+<hr>
+
+<h4>❓ Perguntas</h4>
+<p>Total: <span id="totalQuestions"></span></p>
+<input id="newTheme" placeholder="Tema">
+<input id="newQuestion" placeholder="Pergunta">
+<input id="opt1" placeholder="Opção 1">
+<input id="opt2" placeholder="Opção 2">
+<input id="opt3" placeholder="Opção 3">
+<input id="opt4" placeholder="Opção 4">
+<select id="correctIndex">
+<option value="0">Opção 1 correta</option>
+<option value="1">Opção 2 correta</option>
+<option value="2">Opção 3 correta</option>
+<option value="3">Opção 4 correta</option>
+</select>
+<button onclick="addQuestion()">Adicionar Pergunta</button>
+
+<hr>
+
+<button onclick="resetRanking()">Resetar Ranking Geral</button>
+<button onclick="closeADM()">Fechar</button>
+
+</div>
+</div>
+
+<div id="game">
+<h1>🌍 CIDADE VIVA – SIMULADOR</h1>
+<div class="credit">Feito por David</div>
+
+<div id="start" class="panel">
+<input id="name" placeholder="Digite seu nome">
+<button id="enterBtn">Entrar no jogo</button>
+</div>
+
+<div id="play" class="hidden">
+<div class="panel">
+👤 <b id="playerName"></b><br>
+⭐ Pontos: <b id="score">0</b>
+</div>
+
+<div id="progress"></div>
+
+<div class="panel">
+<h3 id="questionTitle"></h3>
+<p id="questionText"></p>
+<div id="choices"></div>
+<button id="nextBtn" class="hidden">Próxima pergunta</button>
+<div id="congrats"></div>
+</div>
+
+<div class="panel">
+<h3>🏆 Ranking</h3>
+<ol id="ranking"></ol>
+</div>
+</div>
+</div>
+
+<script>
+let player="";
+let score=0;
+let current=0;
+let hits=0;
+let locked=false;
+let halfShown=false;
+
+const ADM_PASSWORD="admin123";
+
+/* 40 PERGUNTAS */
+const questions = JSON.parse(localStorage.getItem("questions")) || [
+{t:"Ambiental",q:"Qual energia é renovável?",o:["Solar","Carvão","Petróleo","Gás"],c:0},
+{t:"Ambiental",q:"O que reduz poluição?",o:["Desmatamento","Reciclagem","Queima","Diesel"],c:1},
+{t:"Ambiental",q:"Florestas ajudam no?",o:["Lucro","Desperdício","Clima","Poluição"],c:2},
+{t:"Ambiental",q:"Economizar água é?",o:["Gastar","Poluir","Nada","Preservar"],c:3},
+{t:"Ambiental",q:"Aquecimento global é causado por?",o:["Gases","Lua","Chuva","Vento"],c:0},
+{t:"Ambiental",q:"Reciclar é?",o:["Queimar","Reutilizar","Descartar","Poluir"],c:1},
+{t:"Ambiental",q:"Desmatamento gera?",o:["Equilíbrio","Vida","Perda biodiversidade","Mais chuva"],c:2},
+{t:"Ambiental",q:"Coleta seletiva separa?",o:["Tudo","Metal","Recicláveis","Nada"],c:2},
+{t:"Ambiental",q:"Plástico leva quanto tempo para decompor?",o:["Dias","Semanas","Anos","Séculos"],c:3},
+{t:"Ambiental",q:"Energia eólica vem do?",o:["Sol","Vento","Água","Fogo"],c:1},
+
+{t:"Social",q:"Educação gera?",o:["Desenvolvimento","Violência","Caos","Exclusão"],c:0},
+{t:"Social",q:"Saúde pública garante?",o:["Lucro","Bem-estar","Crise","Fome"],c:1},
+{t:"Social",q:"Inclusão promove?",o:["Ódio","Divisão","Justiça","Violência"],c:2},
+{t:"Social",q:"Cidadania é?",o:["Ignorar leis","Participar","Destruir","Excluir"],c:1},
+{t:"Social",q:"Respeito gera?",o:["Conflito","Harmonia","Caos","Divisão"],c:1},
+{t:"Social",q:"Empatia é?",o:["Ódio","Compreensão","Indiferença","Raiva"],c:1},
+{t:"Social",q:"Trabalho digno traz?",o:["Exploração","Renda justa","Fome","Desigualdade"],c:1},
+{t:"Social",q:"Direitos iguais significam?",o:["Privilégio","Justiça","Controle","Exclusão"],c:1},
+{t:"Social",q:"Voluntariado ajuda?",o:["Comunidade","Poluição","Violência","Crise"],c:0},
+{t:"Social",q:"Democracia depende de?",o:["Participação","Silêncio","Corrupção","Ditadura"],c:0},
+
+{t:"Econômica",q:"Economia sustentável busca?",o:["Explorar","Equilíbrio","Destruir","Ignorar"],c:1},
+{t:"Econômica",q:"Consumo consciente evita?",o:["Lucro","Emprego","Desperdício","Economia"],c:2},
+{t:"Econômica",q:"Planejamento evita?",o:["Dívidas","Organização","Controle","Equilíbrio"],c:0},
+{t:"Econômica",q:"Empreendedorismo gera?",o:["Crise","Oportunidade","Fome","Desemprego"],c:1},
+{t:"Econômica",q:"Economia verde foca em?",o:["Lucro rápido","Sustentabilidade","Exploração","Poluição"],c:1},
+{t:"Econômica",q:"Investimento social melhora?",o:["Comunidade","Poluição","Crise","Desigualdade"],c:0},
+{t:"Econômica",q:"Empresa sustentável deve?",o:["Poluir","Planejar","Ignorar","Explorar"],c:1},
+{t:"Econômica",q:"Desenvolvimento sustentável pensa no?",o:["Agora","Passado","Futuro","Lucro rápido"],c:2},
+{t:"Econômica",q:"Renda justa promove?",o:["Igualdade","Crise","Fome","Exploração"],c:0},
+{t:"Econômica",q:"Produção limpa reduz?",o:["Lucro","Impacto ambiental","Emprego","Investimento"],c:1},
+
+{t:"Geral",q:"Cidade sustentável prioriza?",o:["Luxo","Equilíbrio","Poluição","Desigualdade"],c:1},
+{t:"Geral",q:"Mobilidade sustentável usa?",o:["Bicicleta","Diesel","Carro velho","Fumaça"],c:0},
+{t:"Geral",q:"Transporte público reduz?",o:["Poluição","Ar","Vida","Natureza"],c:0},
+{t:"Geral",q:"Consciência ambiental começa com?",o:["Educação","Destruição","Ignorar","Poluir"],c:0},
+{t:"Geral",q:"Preservar garante?",o:["Futuro melhor","Crise","Escassez","Poluição"],c:0},
+{t:"Geral",q:"Sustentabilidade envolve?",o:["Ambiente","Sociedade","Economia","Todas"],c:3},
+{t:"Geral",q:"Água potável é?",o:["Infinita","Limitada","Desnecessária","Poluída"],c:1},
+{t:"Geral",q:"Reduzir consumo ajuda?",o:["Planeta","Poluição","Crise","Desigualdade"],c:0},
+{t:"Geral",q:"Plantio de árvores melhora?",o:["Clima","Poluição","Crise","Nada"],c:0},
+{t:"Geral",q:"Cidade viva significa?",o:["Caos","Equilíbrio sustentável","Poluição","Desigualdade"],c:1}
+];
+
+function saveQuestions(){
+localStorage.setItem("questions",JSON.stringify(questions));
+}
+
+/* RESTANTE DO SCRIPT */
+const enterBtn=document.getElementById("enterBtn");
+const scoreEl=document.getElementById("score");
+const progressEl=document.getElementById("progress");
+
+enterBtn.onclick=startGame;
+
+function startGame(){
+const n=document.getElementById("name").value.trim();
+if(!n){alert("Digite seu nome");return;}
+player=n;
+document.getElementById("playerName").innerText=player;
+document.getElementById("start").classList.add("hidden");
+document.getElementById("play").classList.remove("hidden");
+loadQuestion();
+renderRanking();
+}
+
+function loadQuestion(){
+locked=false;
+document.getElementById("nextBtn").classList.add("hidden");
+progressEl.innerText=`Pergunta ${current+1} de ${questions.length}`;
+const q=questions[current];
+document.getElementById("questionTitle").innerText=q.t;
+document.getElementById("questionText").innerText=q.q;
+const c=document.getElementById("choices");
+c.innerHTML="";
+q.o.forEach((op,i)=>{
+const b=document.createElement("button");
+b.innerText=op;
+b.onclick=()=>answer(b,i);
+c.appendChild(b);
+});
+}
+
+function answer(btn,i){
+if(locked) return;
+locked=true;
+const q=questions[current];
+[...document.querySelectorAll("#choices button")].forEach(b=>b.disabled=true);
+
+if(i===q.c){
+btn.classList.add("correct");
+score+=10;
+hits++;
+}else{
+btn.classList.add("wrong");
+document.querySelectorAll("#choices button")[q.c].classList.add("correct");
+}
+
+scoreEl.innerText=score;
+saveRanking();
+renderRanking();
+
+if(current+1===20 && !halfShown){
+document.getElementById("congrats").innerText="🎉 Você completou 50%!";
+halfShown=true;
+}
+if(current+1===questions.length){
+document.getElementById("congrats").innerText="🏆 Você concluiu tudo!";
+}
+
+document.getElementById("nextBtn").classList.remove("hidden");
+}
+
+document.getElementById("nextBtn").onclick=()=>{
+if(current+1<questions.length){
+current++;
+loadQuestion();
+}
+};
+
+function saveRanking(){
+let r=JSON.parse(localStorage.getItem("ranking"))||{};
+r[player]=Math.max(r[player]||0,score);
+localStorage.setItem("ranking",JSON.stringify(r));
+}
+
+function renderRanking(){
+let r=JSON.parse(localStorage.getItem("ranking"))||{};
+const el=document.getElementById("ranking");
+el.innerHTML="";
+Object.entries(r).sort((a,b)=>b[1]-a[1]).forEach(i=>{
+const li=document.createElement("li");
+li.innerText=i[0]+" – "+i[1]+" pts";
+el.appendChild(li);
+});
+updatePlayerSelect();
+}
+
+function updatePlayerSelect(){
+let r=JSON.parse(localStorage.getItem("ranking"))||{};
+const sel=document.getElementById("admPlayerSelect");
+if(!sel) return;
+sel.innerHTML="";
+Object.keys(r).forEach(p=>{
+const o=document.createElement("option");
+o.value=p;o.innerText=p;
+sel.appendChild(o);
+});
+}
+
+function addPoints(){
+let r=JSON.parse(localStorage.getItem("ranking"))||{};
+const p=document.getElementById("admPlayerSelect").value;
+const v=Number(document.getElementById("admPoints").value||0);
+r[p]=(r[p]||0)+v;
+localStorage.setItem("ranking",JSON.stringify(r));
+renderRanking();
+alert("Pontos adicionados");
+}
+
+function resetPlayerPoints(){
+let r=JSON.parse(localStorage.getItem("ranking"))||{};
+const p=document.getElementById("admPlayerSelect").value;
+r[p]=0;
+localStorage.setItem("ranking",JSON.stringify(r));
+renderRanking();
+alert("Pontos zerados");
+}
+
+function resetRanking(){
+localStorage.removeItem("ranking");
+renderRanking();
+alert("Ranking resetado");
+}
+
+function resetMyProgress(){
+score=0;
+current=0;
+hits=0;
+halfShown=false;
+scoreEl.innerText=0;
+document.getElementById("congrats").innerText="";
+loadQuestion();
+}
+
+function addQuestion(){
+const newQ={
+t:document.getElementById("newTheme").value,
+q:document.getElementById("newQuestion").value,
+o:[
+document.getElementById("opt1").value,
+document.getElementById("opt2").value,
+document.getElementById("opt3").value,
+document.getElementById("opt4").value
+],
+c:Number(document.getElementById("correctIndex").value)
+};
+questions.push(newQ);
+saveQuestions();
+document.getElementById("totalQuestions").innerText=questions.length;
+alert("Pergunta adicionada!");
+}
+
+document.getElementById("profileBtn").onclick=()=>{
+document.getElementById("profilePanel").classList.toggle("hidden");
+document.getElementById("profileName").innerText=player;
+document.getElementById("profileScore").innerText=score;
+document.getElementById("profileProgress").innerText=`${current+1}/${questions.length}`;
+document.getElementById("profileHits").innerText=hits;
+};
+
+function closeProfile(){
+document.getElementById("profilePanel").classList.add("hidden");
+}
+
+document.getElementById("admBtn").onclick=()=>{
+document.getElementById("admPanel").classList.toggle("hidden");
+document.getElementById("totalQuestions").innerText=questions.length;
+};
+
+function loginADM(){
+if(document.getElementById("admPass").value!==ADM_PASSWORD){
+alert("Senha errada");return;
+}
+document.getElementById("admArea").classList.remove("hidden");
+updatePlayerSelect();
+}
+
+function closeADM(){
+document.getElementById("admPanel").classList.add("hidden");
+}
+</script>
+</body>
+</html>
